@@ -1,0 +1,11 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+TestResults/
+publish/
+# real game profiles hold machine-specific paths (and encryption keys, if ever needed)
+profiles.json
+# decompiled game source: a local debugging aid only, never redistributable
+.gdex-decompiled/

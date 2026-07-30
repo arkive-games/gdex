@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Gdex/Gdex.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Gdex.Tests/Gdex.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,21 @@
+{
+  "profiles": {
+    "sts2": {
+      "pck": "D:/SteamLibrary/steamapps/common/Slay the Spire 2/SlayTheSpire2.pck",
+      "outputDir": "E:/Exports/sts2",
+      "exportRoots": [],
+      "excludeExtensions": null,
+      "models": {
+        "kind": "sts2",
+        "assemblyDir": "D:/SteamLibrary/steamapps/common/Slay the Spire 2/data_sts2_windows_x86_64",
+        "assembly": "sts2.dll"
+      },
+      "versionFile": "D:/SteamLibrary/steamapps/common/Slay the Spire 2/release_info.json"
+    },
+    "some-other-godot-game": {
+      "pck": "C:/Games/Example/Example.pck",
+      "outputDir": "C:/Exports/example",
+      "exportRoots": ["assets", "data"]
+    }
+  }
+}
