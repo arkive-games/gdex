@@ -85,6 +85,44 @@ public static class Sts2Models
     };
 
     /// <summary>
+    /// Scalar getters worth invoking, listed per declaring type.
+    /// </summary>
+    /// <remarks>
+    /// These carry data the constructor never writes to a field, because each concrete subclass
+    /// overrides the getter to return a constant — a character's starting HP and a card pool's
+    /// theme colour are declared this way. Listing them explicitly rather than allowing scalar
+    /// getters generally is the point: an unrestricted rule would invoke
+    /// <c>ActModel.DefeatedAllEnemiesAchievement</c>, a <c>string</c> getter that calls into Godot
+    /// and takes the process with it. Every entry here was confirmed to return without touching the
+    /// engine, and the crash-and-learn loop demotes any that stops being safe.
+    /// </remarks>
+    private static readonly Dictionary<string, HashSet<string>> MaterialisableScalarProperties = new(StringComparer.Ordinal)
+    {
+        ["CharacterModel"] = new(StringComparer.Ordinal)
+        {
+            "IsPlayable", "StartingHp", "StartingGold", "MaxEnergy", "BaseOrbSlotCount", "Gender",
+        },
+        ["CardPoolModel"] = new(StringComparer.Ordinal)
+        {
+            "Title", "EnergyColorName", "IsColorless", "DeckEntryCardColor",
+        },
+        ["RelicPoolModel"] = new(StringComparer.Ordinal) { "Title" },
+        ["PotionPoolModel"] = new(StringComparer.Ordinal) { "Title" },
+    };
+
+    /// <summary>
+    /// Godot types that are plain managed structs, safe to read despite the blanket engine ban.
+    /// </summary>
+    /// <remarks>
+    /// <c>Godot.Color</c> is four floats with no native marshalling, and it carries the per-character
+    /// theme colour. The ban exists for types that P/Invoke; this one does not.
+    /// </remarks>
+    private static readonly HashSet<string> SafeEngineValueTypes = new(StringComparer.Ordinal)
+    {
+        "Color", "Vector2", "Vector2I", "Vector3", "Vector3I",
+    };
+
+    /// <summary>
     /// Namespaces under <c>…Core.Models</c> that hold no data. Exception classes live beside the
     /// models but describe failures, not content.
     /// </summary>
@@ -379,6 +417,18 @@ public static class Sts2Models
     {
         var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
 
+        // Named per declaring type: the narrowest rule, used for getters that return a constant the
+        // subclass overrides rather than a field the constructor writes.
+        for (var declaring = property.DeclaringType; declaring is not null; declaring = declaring.BaseType)
+        {
+            if (declaring.Name is { } name &&
+                MaterialisableScalarProperties.TryGetValue(name, out var allowed) &&
+                allowed.Contains(property.Name))
+            {
+                return true;
+            }
+        }
+
         if (IsEngineType(type)) return false;
         if (MaterialisableTypeNames.Contains(type.Name)) return true;
 
@@ -447,6 +497,25 @@ public static class Sts2Models
     private static bool IsEngineType(Type type) =>
         type.Assembly.GetName().Name?.StartsWith("Godot", StringComparison.Ordinal) == true;
 
+    /// <summary>
+    /// Renders a plain engine struct. Colours become hex, which is what a web consumer wants;
+    /// anything else falls back to its own formatting.
+    /// </summary>
+    private static JsonNode RenderEngineValue(object value, Type type)
+    {
+        if (type.Name != "Color") return JsonValue.Create(value.ToString());
+
+        float Channel(string name) =>
+            type.GetField(name)?.GetValue(value) is float component ? component : 0f;
+
+        static int ToByte(float component) => (int)Math.Clamp(component * 255f + 0.5f, 0f, 255f);
+
+        string hex = $"#{ToByte(Channel("R")):x2}{ToByte(Channel("G")):x2}{ToByte(Channel("B")):x2}";
+        float alpha = Channel("A");
+
+        return JsonValue.Create(alpha < 0.999f ? hex + $"{ToByte(alpha):x2}" : hex);
+    }
+
     private static JsonNode? ToJson(
         object? value, Assembly gameAssembly, CrashGuard guard, int depth)
     {
@@ -460,7 +529,10 @@ public static class Sts2Models
         if (value is decimal number) return JsonValue.Create((double)number);
         if (type.IsPrimitive) return JsonValue.Create(Convert.ToDouble(value));
 
-        if (IsEngineType(type) || DeniedTypeNames.Contains(type.Name)) return null;
+        if (IsEngineType(type))
+            return SafeEngineValueTypes.Contains(type.Name) ? RenderEngineValue(value, type) : null;
+
+        if (DeniedTypeNames.Contains(type.Name)) return null;
 
         if (value is IEnumerable sequence)
             return SequenceToJson(sequence, gameAssembly, guard, depth);
